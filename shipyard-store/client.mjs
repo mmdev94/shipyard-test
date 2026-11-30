@@ -236,20 +236,27 @@ export async function openStore(config) {
       const groups = chunks([...pending.values()].map((p) => p.e))
       let news = false
       for (const g of groups) {
-        const r = await post(g)
-        const bad = refuse(g, r)
-        if (r.refused?.some((x) => x.retry)) later = true
-        g.forEach((e, i) => {
-          const key = `${e.c} ${idOf(modes[e.c], e)}`
-          const p = pending.get(key)
-          if (!p || bad.has(i) || p.e.sig !== e.sig) return
-          if (!p.acks.has(r.id)) {
-            p.acks.add(r.id)
-            news = true
-          }
-          confirmed.set(key, { sig: e.sig, n: p.acks.size })
-          if (p.acks.size >= replicas) pending.delete(key)
-        })
+        // As many at once as replicas are still missing, so most writes are
+        // everywhere after two rounds.
+        const acks = Math.min(...g.map((e) => pending.get(`${e.c} ${idOf(modes[e.c], e)}`)?.acks.size ?? 0))
+        const tries = await Promise.allSettled(Array.from({ length: Math.max(1, replicas - acks) }, () => post(g)))
+        const answers = tries.filter((t) => t.status === 'fulfilled').map((t) => t.value)
+        if (!answers.length) throw tries[0].reason
+        for (const r of answers) {
+          const bad = refuse(g, r)
+          if (r.refused?.some((x) => x.retry)) later = true
+          g.forEach((e, i) => {
+            const key = `${e.c} ${idOf(modes[e.c], e)}`
+            const p = pending.get(key)
+            if (!p || bad.has(i) || p.e.sig !== e.sig) return
+            if (!p.acks.has(r.id)) {
+              p.acks.add(r.id)
+              news = true
+            }
+            confirmed.set(key, { sig: e.sig, n: p.acks.size })
+            if (p.acks.size >= replicas) pending.delete(key)
+          })
+        }
         emit(new Set(g.map((e) => e.c)))
         emitStatus()
       }
