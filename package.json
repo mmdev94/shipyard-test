@@ -1,5 +1,0 @@
-{
-  "name": "limits-probe",
-  "private": true,
-  "scripts": { "start": "node server.js" }
-}
