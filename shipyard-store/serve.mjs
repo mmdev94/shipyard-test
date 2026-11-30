@@ -78,8 +78,6 @@ if (process.argv[1] && import.meta.url === new URL('file://' + realpathSync(proc
   const store = createStore(readConfig())
   const site = staticSite(dir)
   const server = createServer(async (req, res) => {
-    console.log(req.method, req.url, req.httpVersion, JSON.stringify(req.headers), process.version)
-    res.on('close', () => console.log('closed', res.statusCode, res.writableFinished))
     try {
       if (!(await store.handle(req, res))) site(req, res)
     } catch (e) {
@@ -87,8 +85,9 @@ if (process.argv[1] && import.meta.url === new URL('file://' + realpathSync(proc
       if (!res.headersSent) res.writeHead(500).end()
     }
   })
+  // ms.computer's health check closes its sending side right after the request.
+  // Node would then drop any answer that isn't written at once, files included.
+  server.httpAllowHalfOpen = true
   const port = Number(process.env.PORT ?? 3000)
-  import('node:fs').then((f) => { console.log(process.version, process.cwd(), process.getuid(), f.statSync('public/index.html').mode.toString(8)); try { console.log(f.readFileSync('public/index.html').length) } catch (e) { console.log(e.message) } })
-  server.on('connection', () => console.log('conn')).on('clientError', (e) => console.log('clientError', e.message))
   server.listen(port, '0.0.0.0', () => console.log(`Serving ${dir} with the store (replica ${store.replica}) on ${port}`))
 }
