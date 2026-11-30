@@ -94,7 +94,6 @@ if (main()) {
   const site = staticSite(dir)
   const server = createServer(async (req, res) => {
     try {
-      if (req.url === '/whoami') return void res.end(JSON.stringify(req.headers)) // temporary: which address headers arrive
       if (!(await store.handle(req, res))) site(req, res)
     } catch (e) {
       console.error(e)
